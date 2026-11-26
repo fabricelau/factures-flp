@@ -68,7 +68,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 }
 
 /* Déjà connecté : l'application */
-if ($mode === '' && flp_is_logged()) { require __DIR__ . '/app.php'; exit; }
+if ($mode === '' && flp_is_logged()) { flp_session_refresh(); require __DIR__ . '/app.php'; exit; }
+$fid = count(flp_json_read('faceid.json', ['creds' => []])['creds'] ?? []) > 0;
 
 $first = !flp_pass_set();
 if ($mode === 'reset' && !$err && !flp_reset_valid($token)) { $err = 'Ce lien n’est plus valable. Redemandez-en un.'; }
@@ -104,6 +105,11 @@ $base = flp_base_path();
   button{width:100%;margin-top:22px;background:var(--acc);color:#0d1114;border:0;border-radius:8px;padding:14px;font-weight:700;font-size:15px;cursor:pointer}
   .err{margin:16px 0 0;color:#ff8a7a;font-size:14px}
   .info{margin:16px 0 0;color:#8fd6ad;font-size:14px}
+  .fid{display:flex;align-items:center;justify-content:center;gap:10px;margin-top:4px}
+  .fid svg{width:26px;height:26px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
+  .or{display:flex;align-items:center;gap:12px;color:var(--mute);font-size:12.5px;margin:22px 0 -4px}
+  .or:before,.or:after{content:"";flex:1;height:1px;background:var(--line)}
+  .ghost{background:transparent;color:var(--bone);border:1px solid var(--line)}
   .links{margin-top:18px;display:flex;justify-content:space-between;font-size:13px}
   a{color:var(--mute)} a:hover{color:var(--bone)}
 </style>
@@ -134,14 +140,45 @@ $base = flp_base_path();
       <button type="submit">Enregistrer et entrer</button>
       <div class="links"><a href="<?= $base ?>?m=oubli">Redemander un lien</a></div>
     <?php else: ?>
-      <p class="sub">Espace privé. Entrez votre mot de passe.</p>
       <input type="hidden" name="do" value="login">
-      <label>Mot de passe</label><input name="p" type="password" required autofocus autocomplete="current-password">
-      <button type="submit">Entrer</button>
+      <?php if ($fid && !$err): ?>
+      <div id="fidBox" hidden>
+        <p class="sub">Espace privé. Regardez votre iPhone pour entrer.</p>
+        <button type="button" class="fid" id="fidGo"><svg viewBox="0 0 24 24"><path d="M4 8V6a2 2 0 0 1 2-2h2M16 4h2a2 2 0 0 1 2 2v2M20 16v2a2 2 0 0 1-2 2h-2M8 20H6a2 2 0 0 1-2-2v-2M9 9v1.5M15 9v1.5M12 9v4.5h-1M9.5 16a3.5 3.5 0 0 0 5 0"/></svg>Déverrouiller avec Face ID</button>
+        <p class="err" id="fidErr" hidden></p>
+        <div class="or">ou</div>
+      </div>
+      <?php endif; ?>
+      <p class="sub" id="pwSub">Espace privé. Entrez votre mot de passe.</p>
+      <label>Mot de passe</label><input name="p" id="pw" type="password" required autofocus autocomplete="current-password">
+      <button type="submit" id="pwGo">Entrer</button>
       <div class="links"><a href="<?= $base ?>?m=oubli">Mot de passe oublié ?</a></div>
     <?php endif; ?>
     <?php if ($err): ?><p class="err"><?= htmlspecialchars($err) ?></p><?php endif; ?>
     <?php if ($info): ?><p class="info"><?= htmlspecialchars($info) ?></p><?php endif; ?>
   </form>
+<?php if ($fid && !$err && $mode === '' && !$first): ?>
+<script>window.FLP = { base: <?= json_encode($base) ?> };</script>
+<script src="<?= flp_asset('assets/faceid.js') ?>"></script>
+<script>
+(async () => {
+  const F = window.FLPFace, box = document.getElementById('fidBox');
+  if (!F || !(await F.available())) return;              // pas de Face ID ici : mot de passe seul
+  const pw = document.getElementById('pw'), err = document.getElementById('fidErr');
+  box.hidden = false; document.getElementById('pwSub').hidden = true;
+  pw.removeAttribute('autofocus'); pw.blur();
+  document.getElementById('pwGo').classList.add('ghost');
+  const next = (document.querySelector('[name=next]') || {}).value || '';
+  let busy = false;
+  const go = async auto => {
+    if (busy) return; busy = true; err.hidden = true;
+    try { location.replace(await F.unlock(next)); }
+    catch (e) { busy = false; if (!auto || e.name !== 'NotAllowedError') { err.textContent = e.message; err.hidden = false; } }
+  };
+  document.getElementById('fidGo').onclick = () => go(false);
+  go(true);                                              // Face ID se lance tout seul à l'ouverture
+})();
+</script>
+<?php endif; ?>
 </body>
 </html>

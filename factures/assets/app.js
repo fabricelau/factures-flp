@@ -988,6 +988,9 @@
         <button class="btn btn-sm" id="cSave">${s.compta ? 'Changer' : 'Activer'}</button>${s.compta ? '<button class="btn btn-sm btn-del" id="cOff">Retirer l’accès</button>' : ''}</div>
         <p class="muted" style="margin:8px 0 0">Adresse à lui donner : <code>${esc(location.origin + BASE)}</code></p></div>
 
+      <h4>Face ID</h4>
+      <div class="box" id="fidSet"><span class="muted">…</span></div>
+
       <h4>Votre compte</h4>
       <div class="box"><label class="fld" style="margin-top:0">E-mail (mot de passe oublié)<input id="sEmail" type="email" value="${esc(s.email)}"></label>
         <div class="line"><button class="btn btn-sm" id="sSave">Enregistrer</button><button class="btn btn-sm" id="pChange">Changer mon mot de passe</button></div></div>`,
@@ -1058,6 +1061,7 @@
         q('#dSync') && (q('#dSync').onclick = async () => { q('#dSync').disabled = true; q('#dSync').textContent = 'Copie en cours…'; try { const r = await C.api('dropbox_sync', {}); C.toast(r.msg, 'ok'); } catch (e) { C.toast(e.message, 'err'); } q('#dSync').disabled = false; q('#dSync').textContent = 'Copier maintenant'; });
         q('#cSave').onclick = () => { const p = q('#cPass').value; if (p.length < 8) return C.toast('8 caractères minimum.', 'err'); save({ compta: p }, 'Accès comptable enregistré.'); };
         q('#cOff') && (q('#cOff').onclick = () => save({ compta: '' }, 'Accès comptable retiré.'));
+        fidSettings(q('#fidSet'));
         q('#sSave').onclick = () => save({ email: q('#sEmail').value.trim() }, 'E-mail enregistré.');
         q('#pChange').onclick = async () => {
           const r = await C.formBox({ title: 'Changer mon mot de passe', ok: 'Changer', fields: [
@@ -1068,6 +1072,41 @@
           try { const j = await C.api('password', { old: r.old, new: r.new }); C.toast(j.msg, 'ok'); } catch (e) { C.toast(e.message, 'err'); }
         };
       } });
+  }
+
+  /* ===================== Face ID ===================== */
+  const F = window.FLPFace;
+  async function fidSettings(box) {
+    if (!box) return;
+    const here = F && await F.available();
+    let list = []; try { list = await F.list(); } catch (e) {}
+    const when = d => d ? new Date(d).toLocaleDateString('fr-FR', { day: 'numeric', month: 'short', year: 'numeric' }) : '';
+    box.innerHTML = (list.length ? `<span class="ok-txt">Activé.</span> L’appli s’ouvre avec Face ID au lieu du mot de passe. La clé est gardée par votre iPhone (et votre trousseau iCloud) : le site ne voit jamais votre visage.
+      <ul class="fid-list">${list.map(c => `<li><b>${esc(c.nom)}</b><small class="muted">ajouté le ${when(c.cree)}${c.vu ? ' · dernier déverrouillage ' + when(c.vu) : ''}</small><button class="btn btn-sm btn-del" data-fdel="${esc(c.id)}" type="button">Retirer</button></li>`).join('')}</ul>`
+      : 'Entrez dans l’appli avec Face ID (ou Touch ID) au lieu de taper le mot de passe. Le mot de passe reste valable en secours.')
+      + `<div class="line">${here ? `<button class="btn btn-sm btn-acc" id="fidAdd" type="button">${list.length ? 'Activer aussi sur cet appareil' : 'Activer Face ID sur cet appareil'}</button>` : '<small class="muted">Cet appareil ne propose pas Face ID / Touch ID au site.</small>'}</div>`;
+    const add = box.querySelector('#fidAdd');
+    if (add) add.onclick = async () => {
+      try { await F.register(C.token(), F.deviceName()); C.toast('Face ID activé ✓ La prochaine fois, regardez simplement votre iPhone.', 'ok'); }
+      catch (e) { C.toast(e.name === 'InvalidStateError' ? 'Face ID est déjà activé sur cet appareil ✓' : e.message, e.name === 'InvalidStateError' ? 'ok' : 'err'); }
+      fidSettings(box);
+    };
+    box.querySelectorAll('[data-fdel]').forEach(b => b.onclick = async () => {
+      if (!await C.confirmBox('Cet appareil devra de nouveau utiliser le mot de passe.', { title: 'Retirer Face ID ?', ok: 'Retirer', danger: true })) return;
+      try { await F.del(C.token(), b.dataset.fdel); try { localStorage.removeItem('flp-fid'); } catch (e) {} C.toast('Face ID retiré.', 'ok'); } catch (e) { C.toast(e.message, 'err'); }
+      fidSettings(box);
+    });
+  }
+  /* Une seule fois par appareil : proposer Face ID après une connexion par mot de passe */
+  async function offerFaceId() {
+    try { if (localStorage.getItem('flp-fid')) return; } catch (e) { return; }
+    if (!F || !(await F.available())) return;
+    const ok = await C.dialog({ title: 'Entrer avec Face ID ?', html: '<p>La prochaine fois, l’appli s’ouvrira d’un simple regard, sans taper le mot de passe. Votre visage reste dans l’iPhone : le site ne le voit jamais.</p>',
+      buttons: [{ label: 'Plus tard', value: false }, { label: 'Activer Face ID', value: true, primary: true }] });
+    try { localStorage.setItem('flp-fid', ok ? 'on' : 'non'); } catch (e) {}
+    if (!ok) return C.toast('Vous pourrez l’activer dans Réglages → Face ID.');
+    try { await F.register(C.token(), F.deviceName()); C.toast('Face ID activé ✓', 'ok'); }
+    catch (e) { if (e.name === 'InvalidStateError') C.toast('Face ID est déjà activé ✓', 'ok'); else { try { localStorage.removeItem('flp-fid'); } catch (x) {} C.toast(e.message, 'err'); } }
   }
 
   /* ===================== Relevés bancaires ===================== */
@@ -1312,5 +1351,5 @@
   }
 
   if ('serviceWorker' in navigator) navigator.serviceWorker.register(BASE + 'sw.js').catch(() => {});
-  load().then(() => { hashActions(); if (ADMIN) checkUpdateQuietly(); });
+  load().then(() => { hashActions(); if (ADMIN) { checkUpdateQuietly(); setTimeout(offerFaceId, 1200); } });
 })();

@@ -407,3 +407,8 @@ b.pos{color:var(--verif)}b.neg{color:#ff8a7a}
 .crop-foot{display:flex;justify-content:center;margin-top:10px}
 .crop-foot .btn{min-width:240px;justify-content:center}
 body.noscroll{overflow:hidden}
+
+/* Face ID (réglages) */
+.fid-list{list-style:none;margin:10px 0 0;padding:0}
+.fid-list li{display:flex;align-items:center;gap:10px;flex-wrap:wrap;padding:8px 0;border-top:1px solid var(--line)}
+.fid-list li small{flex:1;min-width:140px}

@@ -134,6 +134,12 @@ function flp_role(): ?string {
 }
 function flp_is_logged(): bool { return flp_role() !== null; }
 function flp_is_admin(): bool { return flp_role() === 'admin'; }
+/* Connexion glissante : tant que l'appli sert au moins une fois par semaine, elle ne redemande rien */
+function flp_session_refresh(): void {
+  $r = flp_role(); if (!$r || headers_sent()) return;
+  $exp = (int)explode('.', (string)($_COOKIE[flp_cookie_name()] ?? ''))[0];
+  if ($exp < time() + FLP_SESSION_TTL - 86400) flp_login($r);
+}
 function flp_require_login(): void {
   if (!flp_is_logged()) { header('Location: ' . flp_base_path()); exit; }
 }

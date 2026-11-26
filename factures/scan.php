@@ -1,6 +1,7 @@
 <?php
 require_once __DIR__ . '/lib.php';
-if (!flp_is_admin()) { header('Location: ' . flp_base_path()); exit; }
+if (!flp_is_admin()) { header('Location: ' . flp_base_path() . '?next=scan'); exit; }
+flp_session_refresh();
 $base = flp_base_path();
 ?><!doctype html>
 <html lang="fr" data-theme="dark">

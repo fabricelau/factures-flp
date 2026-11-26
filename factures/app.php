@@ -157,6 +157,7 @@ $admin = flp_is_admin();
 <script src="<?= flp_asset('assets/extract.js') ?>"></script>
 <script src="<?= flp_asset('assets/docscan.js') ?>"></script>
 <script src="<?= flp_asset('assets/bank.js') ?>"></script>
+<script src="<?= flp_asset('assets/faceid.js') ?>"></script>
 <script src="<?= flp_asset('assets/app.js') ?>"></script>
 </body>
 </html>

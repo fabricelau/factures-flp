@@ -2,6 +2,7 @@
 /* Écran de lancement de l'appli installée : « Factures » ou « Photo ». */
 require_once __DIR__ . '/lib.php';
 $role = flp_role();
+flp_session_refresh();
 if (!$role) { header('Location: ' . flp_base_path() . '?next=accueil'); exit; }
 if ($role !== 'admin') { header('Location: ' . flp_base_path()); exit; }   // comptable : directement la liste
 $base = flp_base_path();
