@@ -153,13 +153,16 @@ if ($a === 'upload') {
     move_uploaded_file($tmp, flp_file_path($x)); @chmod(flp_file_path($x), 0600);
     $x['thumb'] = flp_save_client_thumb($id) || flp_make_thumb(flp_file_path($x), flp_thumb_path($id), $ext);
     $x['check'] = $x['societe'] === '' || $x['montant'] === null || $x['date'] === '' || !empty($x['doutes']);
+    // Factures émises importées : pas d'étape « À vérifier », rangées directement dans leur mois
+    if ($x['sens'] === 'vente') { $x['verifie'] = date('c'); $x['auto_v'] = 1; $x['check'] = false; }
     $x['filename'] = flp_nice_name($x, $d['items']);
     $d['items'][] = $x;
     return $x;
   });
   $dupe = in_array((int)$item['id'], flp_find_duplicates(flp_read()['items']), true);
   flp_json(['ok' => true, 'item' => $item, 'doublon' => $dupe], 200, true);   // réponse tout de suite, Dropbox ensuite
-  if (is_file(__DIR__ . '/dropbox.php')) { require_once __DIR__ . '/dropbox.php'; flp_dbx_after($item); }
+  // émise sans date encore lue : Dropbox attend la lecture (« lu »), pour la ranger d'emblée dans le bon mois
+  if (is_file(__DIR__ . '/dropbox.php') && !(!empty($item['auto_v']) && $item['date'] === '')) { require_once __DIR__ . '/dropbox.php'; flp_dbx_after($item); }
   exit;
 }
 
@@ -186,13 +189,19 @@ if ($a === 'lu') {
       $dt = array_intersect(array_map('trim', explode(',', $in('doutes'))), FLP_DOUBT_KEYS);
       $x['doutes'] = array_values(array_unique(array_merge(array_diff($x['doutes'] ?? [], ['lecture']), array_intersect($dt, $filled), $x['texte'] === '' ? ['lecture'] : [])));
       $x['check'] = $x['check'] || $x['societe'] === '' || $x['montant'] === null || $x['date'] === '' || !empty($x['doutes']);
+      if (!empty($x['auto_v'])) {                 // émise validée d'office : seulement si sa date a pu être lue
+        if ($x['date'] === '') $x['verifie'] = false; else $x['check'] = false;
+        unset($x['auto_v']);
+      }
       $x['filename'] = flp_nice_name($x, $d['items']);
       return $x;
     }
     return null;
   });
   if (!$res) flp_json(['ok' => false, 'msg' => 'Facture introuvable.'], 404);
-  flp_json(['ok' => true, 'item' => $res]);
+  flp_json(['ok' => true, 'item' => $res], 200, true);
+  if (is_file(__DIR__ . '/dropbox.php')) { require_once __DIR__ . '/dropbox.php'; flp_dbx_after($res); }
+  exit;
 }
 
 /* ===================================================================
