@@ -201,10 +201,18 @@
     const yr = String(new Date().getFullYear()), prev = String(+yr - 1), today = ymd(new Date()).slice(5);
     const mine = S.items.filter(inTab);
     const tot = (arr) => arr.reduce((s, x) => s + (x.montant || 0), 0);
-    const cur = tot(mine.filter(x => x.year === yr));
-    const before = tot(mine.filter(x => x.year === prev && dOf(x).slice(5) <= today));
-    let cmp = '';
-    if (before > 0) { const p = Math.round((cur - before) / before * 100); cmp = `<em class="${p > 0 ? (S.tab === 'vente' ? 'down' : 'up') : (S.tab === 'vente' ? 'up' : 'down')}">${p > 0 ? '+' : ''}${p} % vs ${prev} à date</em>`; }
+    // le montant suit la puce choisie : une année → cette année ; « Toutes » → toutes les années ; sinon l'année en cours
+    const fy = /^\d{4}$/.test(S.filter) ? S.filter : S.filter === 'all' ? '' : yr;
+    let cur, cmp = '', lbl;
+    if (fy === '') {
+      const ys = [...new Set(mine.map(x => x.year).filter(Boolean))].sort();
+      cur = tot(mine); lbl = ys.length > 1 ? `de ${ys[0]} à ${ys[ys.length - 1]}` : ys.length ? `en ${ys[0]}` : 'au total';
+    } else {
+      const py = String(+fy - 1), partial = fy === yr;
+      cur = tot(mine.filter(x => x.year === fy)); lbl = `en ${fy}`;
+      const before = tot(mine.filter(x => x.year === py && (!partial || dOf(x).slice(5) <= today)));
+      if (before > 0) { const p = Math.round((cur - before) / before * 100); cmp = `<em class="${p > 0 ? (S.tab === 'vente' ? 'down' : 'up') : (S.tab === 'vente' ? 'up' : 'down')}">${p > 0 ? '+' : ''}${p} % vs ${py}${partial ? ' à date' : ''}</em>`; }
+    }
     const nCheck = mine.filter(todo).length;
     if (S.tab === 'doc') {
       const last = mine.map(x => (x.added || '').slice(0, 10)).sort().pop();
@@ -216,7 +224,7 @@
     }
     $('#stats').innerHTML = `
       <div class="stat"><b>${mine.length}</b><span>facture${mine.length > 1 ? 's' : ''} ${S.tab === 'vente' ? 'émise' + (mine.length > 1 ? 's' : '') : 'reçue' + (mine.length > 1 ? 's' : '')}</span></div>
-      <div class="stat acc"><b>${eur(cur)}</b><span>${S.tab === 'vente' ? 'facturé' : 'dépensé'} en ${yr}</span>${cmp}</div>
+      <div class="stat acc"><b>${eur(cur)}</b><span>${S.tab === 'vente' ? 'facturé' : 'dépensé'} ${lbl}</span>${cmp}</div>
       <div class="stat"><b>${nCheck}</b><span>à vérifier</span></div>`;
   }
   function renderFilters() {
