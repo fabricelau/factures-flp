@@ -79,6 +79,16 @@ if ($a === 'list') {
       }
     });
   }
+  // Une seule fois : les émises signalées « Doublon ? » passent aussi en Vérifiée (demande de Fabrice)
+  if (empty($E['emises_v2']) && flp_is_admin()) {
+    $E = flp_json_read('etat.json', []); $E['emises_v2'] = time(); flp_json_write('etat.json', $E);
+    $dups = array_flip(flp_find_duplicates(array_values(array_filter(flp_read()['items'], fn($x) => empty($x['trashed'])))));
+    if ($dups) flp_write(function (&$d) use ($dups) {
+      foreach ($d['items'] as &$x) if (($x['sens'] ?? '') === 'vente' && empty($x['trashed']) && empty($x['verifie']) && isset($dups[(int)$x['id']])) {
+        $x['verifie'] = date('c'); $x['check'] = false;
+      }
+    });
+  }
   $d = flp_read();
   $items = array_values(array_filter($d['items'], fn($x) => empty($x['trashed'])));
   // noms de fichiers à jour (numéro -2, -3 seulement en cas de nom identique), calculés en un passage
