@@ -79,6 +79,16 @@ if ($a === 'list') {
       }
     });
   }
+  // Une seule fois : factures de 2014 à 2025 marquées « Transmise au comptable » (demande de Fabrice, 23/12/2026)
+  if (empty($E['transmis_2025']) && flp_is_admin()) {
+    $E = flp_json_read('etat.json', []); $E['transmis_2025'] = time(); flp_json_write('etat.json', $E);
+    flp_write(function (&$d) {
+      foreach ($d['items'] as &$x) {
+        $y = (int)substr((string)($x['date'] ?? ''), 0, 4);
+        if ($y >= 2014 && $y <= 2025 && empty($x['transmis']) && empty($x['trashed']) && !in_array($x['sens'] ?? '', ['doc', 'banque'], true)) $x['transmis'] = date('c');
+      }
+    });
+  }
   // Une seule fois : les émises signalées « Doublon ? » passent aussi en Vérifiée (demande de Fabrice)
   if (empty($E['emises_v2']) && flp_is_admin()) {
     $E = flp_json_read('etat.json', []); $E['emises_v2'] = time(); flp_json_write('etat.json', $E);
