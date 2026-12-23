@@ -122,6 +122,13 @@ if ($a === 'list') {
     flp_maintenance();
     require_once __DIR__ . '/updater.php';
     flp_auto_update();
+    // rattrapage Dropbox toutes les 5 min : factures validées en lot, copies échouées (réseau), etc.
+    $e = flp_json_read('etat.json', []);
+    if (is_file(__DIR__ . '/dropbox.php') && time() - (int)($e['dbx_rattrapage'] ?? 0) > 300) {
+      $e['dbx_rattrapage'] = time(); flp_json_write('etat.json', $e);
+      require_once __DIR__ . '/dropbox.php';
+      if (flp_dbx_ready()) flp_dbx_sync_pending(30);
+    }
   }
   exit;
 }
@@ -470,7 +477,8 @@ if ($a === 'settings_get') {
     'dropbox_on' => $S['dropbox']['refresh'] !== '', 'dropbox_account' => $S['dropbox']['account'] ?? '', 'dropbox_folder' => $S['dropbox']['folder'] ?: '/Factures FLP', 'dropbox_when' => $S['dropbox']['when'] ?? 'verifie',
     'last_backup' => $b ? basename(end($b)) : '', 'backups' => count($b),
     'version' => is_file(__DIR__ . '/VERSION') ? trim((string)file_get_contents(__DIR__ . '/VERSION')) : '',
-    'last_sync' => $e['dbx_sync'] ?? 0,
+    'last_sync' => $e['dbx_sync'] ?? 0, 'dbx_err' => $e['dbx_err'] ?? '', 'dbx_err_t' => $e['dbx_err_t'] ?? 0,
+    'dbx_attente' => (function () { if (!is_file(__DIR__ . '/dropbox.php')) return 0; require_once __DIR__ . '/dropbox.php'; if (!flp_dbx_ready()) return 0; $n = 0; foreach (flp_read()['items'] as $x) if (flp_dbx_wanted($x) && (($x['dbx'] ?? '') !== flp_dbx_rel($x) || ($x['dbx_h'] ?? '') !== $x['hash'])) $n++; return $n; })(),
     'cats' => ['achat' => flp_cats('achat'), 'vente' => flp_cats('vente'), 'doc' => flp_cats('doc')],
     'cats_used' => (function () { $u = []; foreach (flp_read()['items'] as $x) if (empty($x['trashed']) && $x['categorie'] !== '') { $k = in_array($x['sens'], ['vente', 'doc'], true) ? $x['sens'] : 'achat'; $u[$k][$x['categorie']] = ($u[$k][$x['categorie']] ?? 0) + 1; } return $u; })(),
   ]]);
@@ -620,8 +628,10 @@ if ($a === 'dropbox_sync') {
   require_once __DIR__ . '/dropbox.php';
   if (!flp_dbx_ready()) flp_json(['ok' => false, 'msg' => 'Dropbox n’est pas connecté.'], 422);
   @set_time_limit(300);
-  $n = flp_dbx_sync_pending(200);
-  flp_json(['ok' => true, 'n' => $n, 'msg' => $n ? "$n fichier(s) copié(s) dans Dropbox." : 'Tout est déjà dans Dropbox.']);
+  $n = flp_dbx_sync_pending(200, $fail);
+  if ($fail) flp_json(['ok' => false, 'n' => $n, 'msg' => ($n ? "$n fichier(s) copié(s), mais " : '') . 'la copie échoue : ' . (flp_json_read('etat.json', [])['dbx_err'] ?? 'erreur Dropbox.')], 502);
+  $left = 0; foreach (flp_read()['items'] as $x) if (flp_dbx_wanted($x) && (($x['dbx'] ?? '') !== flp_dbx_rel($x) || ($x['dbx_h'] ?? '') !== $x['hash'])) $left++;
+  flp_json(['ok' => true, 'n' => $n, 'msg' => ($n ? "$n fichier(s) copié(s) dans Dropbox." : 'Tout est déjà dans Dropbox.') . ($left ? " Il en reste $left : touchez encore « Copier maintenant »." : '')]);
 }
 
 if ($a === 'logout') { flp_logout(); flp_json(['ok' => true]); }

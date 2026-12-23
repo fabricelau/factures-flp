@@ -23,7 +23,10 @@ function flp_dbx_token(): ?string {
   $r = flp_http(FLP_DBX_API . '/oauth2/token', ['Content-Type: application/x-www-form-urlencoded'],
     http_build_query(['grant_type' => 'refresh_token', 'refresh_token' => $c['refresh'], 'client_id' => $c['app_key'], 'client_secret' => $c['app_secret']]), 20);
   $j = json_decode($r['body'], true);
-  if (empty($j['access_token'])) return null;
+  if (empty($j['access_token'])) {
+    flp_dbx_err($r['code'] === 400 || $r['code'] === 401 ? 'Dropbox a refusé la connexion (accès retiré ou clé changée) : reconnectez Dropbox.' : 'Dropbox injoignable (' . ($r['err'] ?: 'code ' . $r['code']) . ').');
+    return null;
+  }
   $e = flp_json_read('etat.json', []);
   $e['dbx_at'] = $j['access_token']; $e['dbx_exp'] = time() + (int)($j['expires_in'] ?? 14400);
   flp_json_write('etat.json', $e);
@@ -40,7 +43,20 @@ function flp_dbx_upload(string $local, string $rel): bool {
   $r = flp_http(FLP_DBX_CONTENT . '/2/files/upload',
     ['Authorization: Bearer ' . $t, 'Content-Type: application/octet-stream', 'Dropbox-API-Arg: ' . $arg],
     (string)file_get_contents($local), 120);
-  return $r['code'] === 200;
+  if ($r['code'] === 200) { flp_dbx_err(''); return true; }
+  $j = json_decode($r['body'], true);
+  $why = (string)($j['error_summary'] ?? ($r['err'] ?: 'code ' . $r['code']));
+  flp_dbx_err(strpos($why, 'insufficient_space') !== false ? 'Dropbox est plein : libérez de l’espace.'
+    : (strpos($why, 'missing_scope') !== false ? 'L’appli Dropbox n’a pas le droit d’écrire (« files.content.write ») : cochez-le dans la console Dropbox puis reconnectez.'
+    : 'Copie refusée par Dropbox : ' . mb_substr($why, 0, 120)));
+  return false;
+}
+/* Dernière erreur Dropbox (affichée dans Réglages) ; '' = tout va bien */
+function flp_dbx_err(string $msg): void {
+  $e = flp_json_read('etat.json', []);
+  if (($e['dbx_err'] ?? '') === $msg) return;
+  if ($msg === '') unset($e['dbx_err'], $e['dbx_err_t']); else { $e['dbx_err'] = $msg; $e['dbx_err_t'] = time(); }
+  flp_json_write('etat.json', $e);
 }
 function flp_dbx_delete(string $rel): void {
   $t = flp_dbx_token(); if (!$t) return;
@@ -143,11 +159,14 @@ function flp_dbx_sync_item(array $x, bool $force = false): bool {
   flp_write(function (&$d) use ($id, $rel, $x) { foreach ($d['items'] as &$y) if ((int)$y['id'] === $id) { $y['dbx'] = $rel; $y['dbx_h'] = $x['hash']; } });
   return true;
 }
-function flp_dbx_sync_pending(int $max = 40): int {
-  $n = 0;
+function flp_dbx_sync_pending(int $max = 40, ?int &$fail = null): int {
+  $n = 0; $fail = 0; $t0 = time();
   foreach (flp_read()['items'] as $x) {
-    if ($n >= $max) break;
-    if (flp_dbx_sync_item($x)) $n++;
+    if ($n >= $max || $fail >= 3 || time() - $t0 > 240) break;
+    if (!flp_dbx_wanted($x) || !is_file(flp_file_path($x))) continue;
+    $rel = flp_dbx_rel($x);
+    if (($x['dbx'] ?? '') === $rel && ($x['dbx_h'] ?? '') === $x['hash']) continue;
+    if (flp_dbx_sync_item($x)) $n++; else $fail++;
   }
   $e = flp_json_read('etat.json', []); $e['dbx_sync'] = time(); flp_json_write('etat.json', $e);
   return $n;
