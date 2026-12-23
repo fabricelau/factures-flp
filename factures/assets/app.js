@@ -174,7 +174,7 @@
   }
   function badges(x) {
     let b = '';
-    if (S.dup.has(+x.id)) b += '<span class="bdg dup">Doublon ?</span>';
+    if (S.dup.has(+x.id) && !x.verifie) b += '<span class="bdg dup">Doublon ?</span>';
     if (x.transmis) b += '<span class="bdg sent">Transmise</span>';
     if (x.pages > 1) b += `<span class="bdg pg">${x.pages} p.</span>`;
     return b;
