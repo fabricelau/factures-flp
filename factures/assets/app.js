@@ -39,7 +39,7 @@
     try {
       const d = await C.api('list');
       S.bank = null;   // opérations bancaires rechargées à la prochaine ouverture de l'onglet Relevés
-      Object.assign(S, { items: d.items, cfg: d.cfg, learn: d.learn || [], societes: d.societes || [], dup: new Set(d.doublons || []), trash: d.trash || 0 });
+      Object.assign(S, { items: d.items, cfg: d.cfg, learn: d.learn || [], societes: d.societes || [], dup: dupSet(d), trash: d.trash || 0 });
       fillAdv(); render();
       setOffline(d.offline);
       if (!d.offline) prefetchThumbs();
@@ -96,7 +96,7 @@
     const a = S.adv, min = num(a.min), max = num(a.max);
     let r = S.items.filter(inTab);
     if (S.filter === 'check') r = r.filter(todo);
-    else if (S.filter === 'dup') r = r.filter(x => S.dup.has(+x.id));
+    else if (S.filter === 'dup') r = r.filter(x => S.dup.has(+x.id) && !x.verifie);
     else if (S.filter === 'sent') r = r.filter(x => x.transmis);
     else if (S.filter === 'unsent') r = r.filter(x => !x.transmis);
     else if (/^\d{4}$/.test(S.filter)) r = r.filter(x => x.year === S.filter);
@@ -172,6 +172,8 @@
       app.innerHTML = html + waitHtml;
     } else app.innerHTML = (done.length ? `<div class="${cls}" style="margin-top:14px">${done.map(card).join('')}</div>` : '') + waitHtml;
   }
+  /* Doublons : une facture vérifiée n'est plus considérée comme doublon */
+  function dupSet(d) { const ok = new Set((d.items || []).filter(x => x.verifie).map(x => +x.id)); return new Set((d.doublons || []).filter(id => !ok.has(+id))); }
   function badges(x) {
     let b = '';
     if (S.dup.has(+x.id) && !x.verifie) b += '<span class="bdg dup">Doublon ?</span>';
@@ -220,7 +222,7 @@
   function renderFilters() {
     const mine = S.items.filter(inTab);
     const years = [...new Set(mine.map(x => x.year).filter(Boolean))].sort().reverse();
-    const nc = mine.filter(todo).length, nd = mine.filter(x => S.dup.has(+x.id)).length, ns = mine.filter(x => !x.transmis).length;
+    const nc = mine.filter(todo).length, nd = mine.filter(x => S.dup.has(+x.id) && !x.verifie).length, ns = mine.filter(x => !x.transmis).length;
     const chip = (f, label, n, cls = '') => `<button class="chip ${cls}" data-f="${f}" aria-pressed="${S.filter === f}">${label} <small>${n}</small></button>`;
     let h = '';
     if (nc) h += chip('check', 'À vérifier', nc, 'warn');
@@ -726,7 +728,7 @@
     ['dragover', 'drop'].forEach(ev => document.addEventListener(ev, e => e.preventDefault()));
     document.addEventListener('drop', e => { if (e.dataTransfer?.files?.length) handleFiles([...e.dataTransfer.files]); });
   }
-  async function refreshDup() { try { const d = await C.api('list'); S.dup = new Set(d.doublons || []); S.items = d.items; render(); } catch (e) {} }
+  async function refreshDup() { try { const d = await C.api('list'); S.dup = dupSet(d); S.items = d.items; render(); } catch (e) {} }
   /* Factures reçues par « Partager » : lues automatiquement à l'ouverture */
   async function relireShared(ids) {
     for (let i = 0; i < ids.length; i++) {
