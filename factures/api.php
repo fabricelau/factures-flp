@@ -69,6 +69,16 @@ function flp_apply_fields(array &$x, callable $in, bool $partial): void {
    LISTE
    =================================================================== */
 if ($a === 'list') {
+  // Une seule fois : les émises importées avant la validation d'office sont validées à leur tour (si leur date est connue)
+  $E = flp_json_read('etat.json', []);
+  if (empty($E['emises_v1']) && flp_is_admin()) {
+    $E['emises_v1'] = time(); flp_json_write('etat.json', $E);
+    flp_write(function (&$d) {
+      foreach ($d['items'] as &$x) if (($x['sens'] ?? '') === 'vente' && empty($x['trashed']) && empty($x['verifie']) && ($x['date'] ?? '') !== '') {
+        $x['verifie'] = date('c'); $x['check'] = false;   // Dropbox : copiées par la synchro automatique
+      }
+    });
+  }
   $d = flp_read();
   $items = array_values(array_filter($d['items'], fn($x) => empty($x['trashed'])));
   // noms de fichiers à jour (numéro -2, -3 seulement en cas de nom identique), calculés en un passage
